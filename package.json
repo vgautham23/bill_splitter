@@ -10,6 +10,7 @@
         "test": "node --test"
     },
     "dependencies": {
+        "@supabase/supabase-js": "^2.120.0",
         "@vitejs/plugin-react": "latest",
         "react": "latest",
         "react-dom": "latest",

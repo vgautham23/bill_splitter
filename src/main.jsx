@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { calculateShares } from "./calculate.js";
 import { createWorker } from "tesseract.js";
 import { parseReceiptText } from "./receipt.js";
+import { ownerId, recordSuccessfulScan, scanStatsConfigured, supabase } from "./scanStats.js";
 import "./style.css";
 
 const palette = [
@@ -86,7 +87,17 @@ function App() {
     [scanPhoto, setScanPhoto] = useState(""),
     [scanStatus, setScanStatus] = useState(""),
     [scannedRows, setScannedRows] = useState([]),
-    [quantitySplitId, setQuantitySplitId] = useState(null);
+    [quantitySplitId, setQuantitySplitId] = useState(null),
+    [adminOpen, setAdminOpen] = useState(false),
+    [adminEmail, setAdminEmail] = useState(""),
+    [adminPassword, setAdminPassword] = useState(""),
+    [adminNewPassword, setAdminNewPassword] = useState(""),
+    [adminConfirmPassword, setAdminConfirmPassword] = useState(""),
+    [adminView, setAdminView] = useState("login"),
+    [adminUser, setAdminUser] = useState(null),
+    [adminEvents, setAdminEvents] = useState([]),
+    [adminError, setAdminError] = useState(""),
+    [adminBusy, setAdminBusy] = useState(false);
   const cameraInput = useRef(null),
     photoInput = useRef(null);
   useEffect(
@@ -95,6 +106,23 @@ function App() {
     },
     [scanPhoto]
   );
+  useEffect(() => {
+    if (!supabase) return undefined;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setAdminOpen(true);
+        setAdminError("");
+        if (session?.user?.id === ownerId) {
+          setAdminUser(session.user);
+          setAdminView("new-password");
+        } else {
+          setAdminView("login");
+          setAdminError("This password reset link is not for the configured owner account.");
+        }
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, []);
   const subtotal = items.reduce((a, i) => a + Number(i.price || 0), 0);
   const taxRate = taxEnabled ? 13 : 0;
   const totals = useMemo(
@@ -233,6 +261,10 @@ function App() {
         const result = await worker.recognize(file, {}, { blocks: true });
         const rows = parseReceiptText(result.data.text, result.data.blocks);
         setScannedRows(rows);
+        if (rows.length) {
+          // Analytics must never prevent receipt review from working.
+          recordSuccessfulScan().catch(() => {});
+        }
         setScanStatus(
           rows.length
             ? `Found ${rows.length} possible item${
@@ -267,6 +299,103 @@ function App() {
     setScannedRows([]);
     setScanStatus("");
   }
+  async function loadAdminEvents(user) {
+    if (!supabase || user?.id !== ownerId) return;
+    const { data, error } = await supabase
+      .from("scan_events")
+      .select("created_at")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    setAdminEvents(data || []);
+  }
+  async function signInAdmin(event) {
+    event.preventDefault();
+    if (!supabase || !ownerId) return;
+    setAdminBusy(true);
+    setAdminError("");
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: adminEmail,
+      password: adminPassword,
+    });
+    setAdminBusy(false);
+    if (error || data.user?.id !== ownerId) {
+      if (data.user?.id !== ownerId) await supabase.auth.signOut();
+      setAdminError(error ? "Sign-in failed. Check your email and password." : "This account is not allowed to view scan stats.");
+      return;
+    }
+    setAdminUser(data.user);
+    setAdminView("dashboard");
+    setAdminPassword("");
+    try {
+      await loadAdminEvents(data.user);
+    } catch {
+      setAdminError("Could not load scan stats. Check the Supabase setup.");
+    }
+  }
+  async function requestAdminPasswordReset(event) {
+    event.preventDefault();
+    if (!supabase) return;
+    setAdminBusy(true);
+    setAdminError("");
+    const { error } = await supabase.auth.resetPasswordForEmail(adminEmail, {
+      redirectTo: window.location.origin,
+    });
+    setAdminBusy(false);
+    if (error) {
+      const reason = (error.message || "").toLowerCase();
+      if (reason.includes("redirect") || reason.includes("url")) {
+        setAdminError(`Supabase rejected the return address: ${error.message}`);
+      } else if (reason.includes("rate limit") || error.status === 429) {
+        setAdminError("Supabase has temporarily limited reset emails. Wait an hour before trying again.");
+      } else if (reason.includes("not authorized") || reason.includes("authorized")) {
+        setAdminError("Supabase’s built-in email sender only emails project team members. Use an organization member email or configure custom SMTP.");
+      } else {
+        setAdminError(error.message || "Supabase could not send the reset email. Check the Auth logs in your project.");
+      }
+      return;
+    }
+    setAdminView("email-sent");
+  }
+  async function updateAdminPassword(event) {
+    event.preventDefault();
+    setAdminError("");
+    if (adminNewPassword !== adminConfirmPassword) {
+      setAdminError("Those passwords don’t match.");
+      return;
+    }
+    if (!supabase || !adminUser || adminUser.id !== ownerId) {
+      setAdminError("Your owner reset session is missing. Request a fresh reset email.");
+      return;
+    }
+    setAdminBusy(true);
+    const { data, error } = await supabase.auth.updateUser({ password: adminNewPassword });
+    setAdminBusy(false);
+    if (error) {
+      setAdminError(error.message || "Could not update the password. Try a stronger password.");
+      return;
+    }
+    setAdminNewPassword("");
+    setAdminConfirmPassword("");
+    setAdminUser(data.user);
+    setAdminView("dashboard");
+    try {
+      await loadAdminEvents(data.user);
+    } catch {
+      setAdminError("Password changed, but scan stats could not be loaded.");
+    }
+  }
+  async function signOutAdmin() {
+    if (supabase) await supabase.auth.signOut();
+    setAdminUser(null);
+    setAdminEvents([]);
+    setAdminView("login");
+    setAdminError("");
+  }
+  const scansByMonth = adminEvents.reduce((groups, event) => {
+    const month = new Intl.DateTimeFormat("en-CA", { month: "long", year: "numeric" }).format(new Date(event.created_at));
+    groups[month] = (groups[month] || 0) + 1;
+    return groups;
+  }, {});
   return (
     <div className="app">
       <header className="topbar">
@@ -620,8 +749,60 @@ function App() {
           <span>
             BILL SPLITTER <i>·</i> 2024
           </span>
+          <button className="admin-link" type="button" onClick={() => { setAdminOpen(true); setAdminError(""); setAdminView(adminUser ? "dashboard" : "login"); }}>Owner stats</button>
         </footer>
       </main>
+      {adminOpen && (
+        <div className="admin-overlay" onClick={(event) => { if (event.target === event.currentTarget) setAdminOpen(false); }}>
+          <section className="admin-card" role="dialog" aria-modal="true" aria-labelledby="admin-title">
+            <button className="admin-close" type="button" onClick={() => setAdminOpen(false)} aria-label="Close">×</button>
+            <span className="admin-eyebrow">PRIVATE DASHBOARD</span>
+            <h2 id="admin-title">Scan activity</h2>
+            {!scanStatsConfigured ? (
+              <div className="admin-message">Connect Supabase and add the owner account settings to enable private scan stats. See <b>SCAN_STATS_SETUP.md</b> in the project folder.</div>
+            ) : adminView === "new-password" ? (
+              <form className="admin-form" onSubmit={updateAdminPassword}>
+                <p>Choose a new password for your Owner stats account.</p>
+                <label>New password<input type="password" autoComplete="new-password" minLength={8} required value={adminNewPassword} onChange={(e) => setAdminNewPassword(e.target.value)} /></label>
+                <label>Confirm new password<input type="password" autoComplete="new-password" minLength={8} required value={adminConfirmPassword} onChange={(e) => setAdminConfirmPassword(e.target.value)} /></label>
+                {adminError && <p className="admin-error">{adminError}</p>}
+                <button className="admin-primary" disabled={adminBusy}>{adminBusy ? "Saving…" : "Save new password"}</button>
+              </form>
+            ) : adminView === "request-reset" ? (
+              <form className="admin-form" onSubmit={requestAdminPasswordReset}>
+                <p>We’ll email a secure reset link to your owner account.</p>
+                <label>Email<input type="email" autoComplete="username" required value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} /></label>
+                {adminError && <p className="admin-error">{adminError}</p>}
+                <button className="admin-primary" disabled={adminBusy}>{adminBusy ? "Sending…" : "Send reset link"}</button>
+                <button className="admin-back" type="button" onClick={() => { setAdminView("login"); setAdminError(""); }}>Back to sign in</button>
+              </form>
+            ) : adminView === "email-sent" ? (
+              <div className="admin-form">
+                <p>Check your inbox for the reset email. Open its link in this browser to choose a new password. If it doesn’t arrive, check spam and your Supabase email settings.</p>
+                <button className="admin-secondary" type="button" onClick={() => { setAdminView("login"); setAdminError(""); }}>Back to sign in</button>
+              </div>
+            ) : adminView === "dashboard" && adminUser ? (
+              <>
+                <div className="scan-total"><b>{adminEvents.length}</b><span>successful receipt scans</span></div>
+                <div className="scan-months">
+                  {Object.entries(scansByMonth).length ? Object.entries(scansByMonth).map(([month, count]) => <div key={month}><span>{month}</span><b>{count}</b></div>) : <p>No successful scans recorded yet.</p>}
+                </div>
+                {adminError && <p className="admin-error">{adminError}</p>}
+                <button className="admin-secondary" type="button" onClick={signOutAdmin}>Sign out</button>
+              </>
+            ) : (
+              <form className="admin-form" onSubmit={signInAdmin}>
+                <p>Sign in with the owner account to view totals. Only your account can read these records.</p>
+                <label>Email<input type="email" autoComplete="username" required value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} /></label>
+                <label>Password<input type="password" autoComplete="current-password" required value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} /></label>
+                {adminError && <p className="admin-error">{adminError}</p>}
+                <button className="admin-primary" disabled={adminBusy}>{adminBusy ? "Signing in…" : "Sign in"}</button>
+                <button className="admin-back" type="button" onClick={() => { setAdminView("request-reset"); setAdminError(""); }}>Forgot password?</button>
+              </form>
+            )}
+          </section>
+        </div>
+      )}
       {scanOpen && (
         <div
           className="scan-overlay"
