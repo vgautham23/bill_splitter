@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { calculateShares } from "./calculate.js";
-import { createWorker } from "tesseract.js";
-import { parseReceiptText } from "./receipt.js";
+import { readReceipt, warmReceiptReader } from "./ocr.js";
 import { ownerId, recordSuccessfulScan, scanStatsConfigured, supabase } from "./scanStats.js";
 import "./style.css";
 
@@ -78,6 +77,7 @@ function QuantitySplitPanel({ item, people, onChange }) {
 function App() {
   const [people, setPeople] = useState([]),
     [items, setItems] = useState(initialItems),
+    [demoLoaded, setDemoLoaded] = useState(false),
     [mode, setMode] = useState("items"),
     [taxEnabled, setTaxEnabled] = useState(true),
     [addOpen, setAddOpen] = useState(false),
@@ -178,6 +178,51 @@ function App() {
     setNewName("");
     setAddOpen(false);
   }
+  function loadSampleSplit() {
+    const samplePeople = [
+      { id: "demo-maya", name: "Maya", color: palette[0] },
+      { id: "demo-jules", name: "Jules", color: palette[1] },
+      { id: "demo-sam", name: "Sam", color: palette[2] },
+    ];
+    const [maya, jules, sam] = samplePeople.map((person) => person.id);
+    setPeople(samplePeople);
+    setItems([
+      { id: "demo-butter-chicken", name: "Butter Chicken", category: "Shared", price: 20.99, quantity: 1, people: [maya, sam], icon: "🍛" },
+      { id: "demo-palak-paneer", name: "Palak Paneer", category: "Jules", price: 16.99, quantity: 1, people: [jules], icon: "🥘" },
+      { id: "demo-aloo-gobi", name: "Aloo Gobi", category: "Shared", price: 14.99, quantity: 1, people: [maya, jules, sam], icon: "🥔" },
+      { id: "demo-plain-rice", name: "Plain Rice", category: "Shared", price: 3.99, quantity: 1, people: [maya, jules, sam], icon: "🍚" },
+      { id: "demo-naan", name: "Plain Naan", category: "Quantity split", price: 11.25, quantity: 3, people: [], unitAssignments: [[maya], [jules], [maya, sam]], icon: "🫓" },
+    ]);
+    setMode("items");
+    setTaxEnabled(true);
+    setDemoLoaded(true);
+  }
+  function resetSampleSplit() {
+    setPeople([]);
+    setItems([]);
+    setMode("items");
+    setTaxEnabled(true);
+    setQuantitySplitId(null);
+    setDemoLoaded(false);
+  }
+  function openReceiptScanner() {
+    if (demoLoaded) return;
+    setScanOpen(true);
+    setScanStatus("Preparing the scanner…");
+    warmReceiptReader()
+      .then(() =>
+        setScanStatus((current) =>
+          current === "Preparing the scanner…" ? "Scanner ready." : current
+        )
+      )
+      .catch(() =>
+        setScanStatus((current) =>
+          current === "Preparing the scanner…"
+            ? "PaddleOCR is unavailable; the backup reader will be used."
+            : current
+        )
+      );
+  }
   function removePerson(id) {
     setPeople((current) => current.filter((person) => person.id !== id));
     setItems((current) =>
@@ -253,28 +298,34 @@ function App() {
   async function scanReceipt(file) {
     if (!file) return;
     setScanPhoto(URL.createObjectURL(file));
-    setScanStatus("Reading the receipt…");
+    setScanStatus("Preparing receipt readers…");
     setScannedRows([]);
     try {
-      const worker = await createWorker("eng");
-      try {
-        const result = await worker.recognize(file, {}, { blocks: true });
-        const rows = parseReceiptText(result.data.text, result.data.blocks);
-        setScannedRows(rows);
-        if (rows.length) {
-          // Analytics must never prevent receipt review from working.
-          recordSuccessfulScan().catch(() => {});
-        }
-        setScanStatus(
-          rows.length
-            ? `Found ${rows.length} possible item${
-                rows.length === 1 ? "" : "s"
-              }. Review and edit before adding.`
-            : "No item prices found. Try a sharper photo or add items manually."
-        );
-      } finally {
-        await worker.terminate();
+      const result = await readReceipt(file, setScanStatus);
+      const rows = result.rows;
+      setScannedRows(rows);
+      if (rows.length) {
+        // Analytics must never prevent receipt review from working.
+        recordSuccessfulScan().catch(() => {});
       }
+      const recognizedSubtotal = rows.reduce(
+        (sum, row) => sum + Number(row.price || 0),
+        0
+      );
+      const subtotalWarning =
+        result.subtotalMatches === false && result.subtotalCents != null
+          ? ` The recognized items total ${money(recognizedSubtotal)}, but the receipt subtotal is ${money(result.subtotalCents / 100)}. Check for missed or extra rows.`
+          : "";
+      const disagreementWarning = result.readerDisagreements
+        ? ` The readers disagreed on ${result.readerDisagreements} item name${result.readerDisagreements === 1 ? "" : "s"}; compare the note beside the name.`
+        : "";
+      setScanStatus(
+        rows.length
+          ? `${result.needsReview ? "Please double-check the names and prices. " : ""}Found ${rows.length} possible item${
+              rows.length === 1 ? "" : "s"
+            } with ${result.reader}. Review and edit the results before adding.${subtotalWarning}${disagreementWarning}`
+          : "Neither reader found reliable item prices. Try a sharper photo or add items manually."
+      );
     } catch {
       setScanStatus(
         "Could not read that photo. Try another image or add items manually."
@@ -298,6 +349,19 @@ function App() {
     setScanPhoto("");
     setScannedRows([]);
     setScanStatus("");
+  }
+  function addManualScanRow() {
+    setScannedRows((current) => [
+      ...current,
+      {
+        id: `manual-${Date.now()}-${Math.random()}`,
+        name: "",
+        price: "",
+        quantity: 1,
+        include: true,
+        manual: true,
+      },
+    ]);
   }
   async function loadAdminEvents(user) {
     if (!supabase || user?.id !== ownerId) return;
@@ -409,9 +473,8 @@ function App() {
         </a>
         <div className="top-right">
           <span className="saved">
-            <span /> All changes saved
+            <span /> This bill stays in this tab
           </span>
-          <button className="avatar">J</button>
         </div>
       </header>
       <main>
@@ -427,6 +490,24 @@ function App() {
             </p>
           </div>
         </div>
+        <nav className="workflow-steps" aria-label="Bill splitting steps">
+          {[
+            ["People", people.length > 0],
+            ["Items", items.length > 0],
+            ["Assign", people.length > 0 && items.length > 0],
+            ["Review", people.length > 0 && items.length > 0],
+          ].map(([label, complete], index) => (
+            <div className={`workflow-step ${complete ? "complete" : ""}`} key={label}>
+              <span className="workflow-number">{complete ? "✓" : index + 1}</span>
+              <span>{label}</span>
+            </div>
+          ))}
+        </nav>
+        {demoLoaded && (
+          <div className="sample-banner">
+            <span><b>Sample bill</b> · Reset the example before scanning a real bill.</span>
+          </div>
+        )}
         <div className="layout">
           <section className="main-column">
             <div className="restaurant card">
@@ -437,7 +518,7 @@ function App() {
               <div className="restaurant-info">
                 <div>
                   <div className="restaurant-title">
-                    Dinner at Luna <span className="verified">✦</span>
+                    Dinner at Restaurant <span className="verified">✦</span>
                   </div>
                 </div>
                 <button className="dots" aria-label="More options">
@@ -518,10 +599,17 @@ function App() {
                 <span className="currency-label">CAD</span>
                 <button
                   className="scan-button"
-                  onClick={() => setScanOpen(true)}
+                  disabled={demoLoaded}
+                  title={demoLoaded ? "Reset the example before scanning a real bill" : undefined}
+                  onClick={openReceiptScanner}
                 >
                   ▧ Scan a bill
                 </button>
+                {demoLoaded && (
+                  <button className="reset-sample-action" onClick={resetSampleSplit}>
+                    Reset example
+                  </button>
+                )}
               </div>
             </div>
             <div className="items card">
@@ -622,7 +710,13 @@ function App() {
                 ))
               ) : (
                 <div className="empty-items">
-                  No items yet. Scan the bill or add an item to get started.
+                  <b>Ready when you are</b>
+                  <span>Scan a bill, or add your first item below.</span>
+                  {!items.length && !people.length && (
+                    <button className="sample-button" onClick={loadSampleSplit}>
+                      Preview a sample split
+                    </button>
+                  )}
                 </div>
               )}
               <form className="add-item" onSubmit={addItem}>
@@ -747,7 +841,7 @@ function App() {
             Made for the moments after <b>♡</b>
           </span>
           <span>
-            BILL SPLITTER <i>·</i> 2024
+            Gautham's BILL SPLITTER <i>·</i> 2027
           </span>
           <button className="admin-link" type="button" onClick={() => { setAdminOpen(true); setAdminError(""); setAdminView(adminUser ? "dashboard" : "login"); }}>Owner stats</button>
         </footer>
@@ -885,6 +979,11 @@ function App() {
                 {scanStatus}
               </p>
             )}
+            {scanPhoto && (
+              <button className="scan-add-manual" onClick={addManualScanRow}>
+                + Add an item manually
+              </button>
+            )}
             {scannedRows.length > 0 && (
               <div className="scan-results">
                 <div className="scan-table-head">
@@ -909,12 +1008,21 @@ function App() {
                         )
                       }
                     />
-                    <div
-                      className="scan-item-name"
-                      aria-label={`Scanned item name: ${row.name}`}
-                      title={row.name}
-                    >
-                      {row.name}
+                    <div className="scan-name-cell">
+                      <input
+                        className={`scan-item-name ${row.ocrAlternative ? "scan-name-disagrees" : ""}`}
+                        aria-label={row.manual ? "Manual item name" : `Scanned item name: ${row.name}`}
+                        placeholder={row.manual ? "Item name" : undefined}
+                        value={row.name}
+                        onChange={(e) =>
+                          setScannedRows((current) =>
+                            current.map((item) =>
+                              item.id === row.id ? { ...item, name: e.target.value } : item
+                            )
+                          )
+                        }
+                      />
+                      {row.ocrAlternative && <small>Other reader: {row.ocrAlternative}</small>}
                     </div>
                     <input
                       className="scan-quantity"
@@ -933,24 +1041,29 @@ function App() {
                         )
                       }
                     />
-                    <div className="scan-price">
+                    <div className={`scan-price ${row.manual ? "is-editable" : "is-readonly"}`}>
                       <span>$</span>
-                      <input
-                        aria-label="Scanned item price in CAD"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={row.price}
-                        onChange={(e) =>
-                          setScannedRows((current) =>
-                            current.map((item) =>
-                              item.id === row.id
-                                ? { ...item, price: e.target.value }
-                                : item
+                      {row.manual ? (
+                        <input
+                          aria-label="Manual item price in CAD"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="0.00"
+                          value={row.price}
+                          onChange={(e) =>
+                            setScannedRows((current) =>
+                              current.map((item) =>
+                                item.id === row.id
+                                  ? { ...item, price: e.target.value }
+                                  : item
+                              )
                             )
-                          )
-                        }
-                      />
+                          }
+                        />
+                      ) : (
+                        <span className="scan-readonly-price">{Number(row.price).toFixed(2)}</span>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -963,8 +1076,7 @@ function App() {
               </div>
             )}
             <p className="scan-privacy">
-              Photo text is processed in your browser. Review the detected items
-              and prices before adding.
+              Your photo is processed on this device. No photo is uploaded. Review items and prices before adding.
             </p>
           </section>
         </div>

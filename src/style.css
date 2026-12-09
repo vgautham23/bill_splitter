@@ -1193,6 +1193,9 @@ footer i {
     color: #343a32;
     background: #fff
 }
+.scan-name-cell { min-width: 0; display: grid; gap: 4px }
+.scan-name-cell small { color: #96502e; font-size: 11px; line-height: 1.3 }
+.scan-name-disagrees { border-color: #e5a276; background: #fff9f4 }
 
 .scan-price {
     display: flex;
@@ -1200,6 +1203,29 @@ footer i {
     gap: 4px;
     color: #999;
     font-size: 9px
+}
+
+.scan-readonly-price {
+    min-width: 0;
+    width: 100%;
+    padding: 7px;
+    border: 1px solid #eee8e4;
+    border-radius: 5px;
+    color: #343a32;
+    background: #faf8f6;
+    font: 600 10px 'DM Sans';
+    white-space: nowrap
+}
+
+.scan-add-manual {
+    margin: 8px 0 0;
+    padding: 6px 9px;
+    border: 1px solid #f0d0c6;
+    border-radius: 5px;
+    color: var(--accent-strong);
+    background: #fff9f6;
+    font: 600 9px 'DM Sans';
+    cursor: pointer
 }
 
 .scan-add {
@@ -1359,5 +1385,157 @@ footer i {
 .quantity-choice.selected{border-color:#e5ad9a;background:var(--accent-soft);color:var(--accent-strong);font-weight:600}
 
 .quantity-summary{display:flex;gap:1px}
+.quantity-summary .person-chip{display:grid;place-items:center;flex:none;padding:0;line-height:1;text-align:center}
 
 .scan-item-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Clearer, restaurant-friendly hierarchy and a portfolio-ready demo entry. */
+.brand-dot,
+.brand-mark i,
+.spark,
+.page-heading h1 em,
+.verified,
+.text-button,
+.plus,
+.receipt-icon,
+.secure-note,
+.eyebrow,
+.person small,
+.share-person small,
+.add-person-circle,
+.item-count,
+.split-quantity-button,
+.quantity-choice.selected {
+    color: var(--accent-strong)
+}
+
+.brand-mark i,
+.saved span,
+.online,
+.small-primary {
+    background: var(--accent)
+}
+
+.brand-dot { color: var(--accent) }
+.topbar { background: #fffdfa; border-color: #eee7e1 }
+.saved { color: #5f625c; font-size: 12px }
+.saved span { background: var(--accent) }
+footer i { color: var(--accent) }
+.page-heading h1 em { color: var(--accent) }
+.intro { color: #696b66; font-size: 15px; line-height: 1.55 }
+.section-head h2, .bill-title h2 { font-size: 18px }
+.muted { color: #6f716d; font-size: 13px }
+.text-button { color: var(--accent-strong); font-size: 13px; min-height: 44px }
+.person { font-size: 12px }
+.person-avatar { width: 44px; height: 44px; color: #343a32 }
+.online { width: 16px; height: 16px; font-size: 9px }
+.add-person-circle { width: 44px; height: 44px; border-color: #e8b2a0 }
+.add-person input, .small-primary { min-height: 44px; font-size: 14px }
+.small-primary { background: var(--accent-strong) }
+.item-count { background: var(--accent-soft); color: var(--accent-strong); font-size: 12px }
+.currency-label { font-size: 12px; color: #6f716d }
+.scan-button { min-height: 44px; padding: 0 14px; font-size: 13px }
+.scan-button:disabled { opacity: .52; cursor: not-allowed; background: #f5f1ed; color: #666963 }
+.reset-sample-action { min-height: 44px; padding: 0 13px; border: 1px solid #efc6b8; border-radius: 8px; background: #fff; color: var(--accent-strong); font: 600 13px 'DM Sans'; cursor: pointer }
+.reset-sample-action:hover { background: var(--accent-soft) }
+.restaurant-sub, .restaurant-sub span { color: #6f716d }
+.item-row { min-height: 68px; height: auto; padding: 9px 0; gap: 12px }
+.dish-icon { width: 42px; height: 42px }
+.dish-details b { font-size: 14px }
+.dish-details span { color: #73736e; font-size: 11px }
+.person-chip { width: 34px; height: 34px; font-size: 11px; color: #555 }
+.person-chip.selected { color: #343a32 }
+.item-price { font-size: 14px; min-width: 58px }
+.add-item { min-height: 54px; height: auto }
+.add-item>input { font-size: 14px }
+.price-input { width: 78px; min-height: 40px; font-size: 13px }
+.price-input input { width: 54px; font-size: 14px }
+.add-submit { width: 40px; height: 40px; color: var(--accent-strong); background: var(--accent-soft) }
+.empty-items { display: grid; justify-items: center; gap: 9px; padding: 28px 12px; color: #666963; font-size: 13px }
+.empty-items b { color: #292b27; font-size: 17px }
+.sample-button { min-height: 44px; padding: 0 16px; border: 1px solid #efc6b8; border-radius: 9px; background: #fff8f5; color: var(--accent-strong); font: 600 13px 'DM Sans'; cursor: pointer }
+.sample-button:hover { background: var(--accent-soft) }
+.workflow-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: -17px 0 28px; border-bottom: 1px solid #eee7e1 }
+.workflow-step { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 5px 12px 10px; border-bottom: 3px solid transparent; color: #777873; font-size: 13px; font-weight: 600 }
+.workflow-number { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; background: #f1efec; color: #686a65; font-size: 12px }
+.workflow-step.complete { border-bottom-color: var(--accent); color: #343a32 }
+.workflow-step.complete .workflow-number { background: var(--accent-soft); color: var(--accent-strong) }
+.sample-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -12px 0 20px; padding: 12px 16px; border: 1px solid #f0d7ce; border-radius: 12px; background: #fff7f3; color: #555750; font-size: 13px }
+.sample-banner b { color: var(--accent-strong) }
+.sample-banner button { flex: none; min-height: 40px; padding: 0 12px; border: 1px solid #efc6b8; border-radius: 8px; background: #fff; color: var(--accent-strong); font: 600 12px 'DM Sans'; cursor: pointer }
+.note { background: #fff2ed; color: var(--accent-strong) }
+.note b { color: #9e3f2b; font-size: 13px }
+.note p { color: #686b65; font-size: 12px }
+.bill-title p { color: #686b65; font-size: 12px }
+.mode-toggle { background: #f5f1ed }
+.mode-toggle button { min-height: 44px; color: #666863; font-size: 13px }
+.mode-toggle button.active { color: var(--accent-strong) }
+.bill-lines>div, .total-line { color: #60635d; font-size: 14px }
+.tax-label { gap: 12px }
+.tax-toggle { min-height: 40px; color: #5e615b; font-size: 12px }
+.tax-toggle input { width: 18px; height: 18px }
+.fixed-rate { color: var(--accent-strong); background: var(--accent-soft); font-size: 11px }
+.total-line b { color: var(--accent-strong); font-size: 20px }
+.each-title { font-size: 10px; color: #62645f }
+.share-row { min-height: 48px; height: auto; font-size: 14px }
+.share-row>b { font-size: 15px }
+.mini-avatar { width: 32px; height: 32px; font-size: 13px }
+.remove-person { width: 30px; height: 30px; font-size: 18px; line-height: 1 }
+.scan-dialog { width: min(100%, 600px); padding: 30px }
+.scan-kicker { font-size: 11px }
+.scan-dialog h2 { font-size: 28px }
+.scan-description { color: #5e615b; font-size: 14px; line-height: 1.55 }
+.scan-primary, .scan-secondary { min-height: 48px; padding: 0 17px; font-size: 14px }
+.scan-close { width: 44px; height: 44px; font-size: 25px }
+.scan-status { color: #4f514c; font-size: 13px; line-height: 1.5; padding: 12px 14px }
+.scan-table-head, .scan-result-row { grid-template-columns: 38px minmax(100px, 1fr) 60px 112px; gap: 8px; padding: 8px 12px }
+.scan-table-head { color: #5e605b; font-size: 11px }
+.scan-result-row { min-height: 60px }
+.scan-result-row>input:not([type=checkbox]), .scan-item-name, .scan-price input { min-height: 44px; padding: 8px; font-size: 14px }
+.scan-result-row>input[type=checkbox] { width: 20px; height: 20px }
+.scan-quantity { font-size: 14px !important }
+.scan-price { gap: 6px; font-size: 13px }
+.scan-readonly-price { min-height: 44px; display: flex; align-items: center; padding: 8px; font-size: 14px }
+.scan-add-manual { min-height: 44px; padding: 0 12px; font-size: 13px }
+.scan-privacy { color: #686b65; font-size: 11px; line-height: 1.5 }
+.split-quantity-button { min-height: 40px; padding: 0 10px; font-size: 11px }
+.quantity-panel-head { font-size: 13px }
+.quantity-panel-head span, .quantity-unit-label span { font-size: 11px }
+.quantity-unit-label { font-size: 13px }
+.quantity-choice { min-width: 44px; min-height: 40px; padding: 0 12px; font-size: 12px }
+.quantity-step { width: 44px; height: 44px; font-size: 18px }
+.quantity-person { min-height: 50px; font-size: 13px }
+.quantity-empty { font-size: 12px }
+.empty-people { color: #646761; font-size: 13px }
+
+@media(max-width:600px) {
+    main { padding: 24px 14px 30px }
+    .items-head { flex-wrap: wrap; gap: 6px }
+    .items-actions { width: 100%; flex-wrap: wrap; justify-content: flex-end }
+    .saved { font-size: 10px }
+    .workflow-steps { margin: -12px 0 20px; }
+    .workflow-step { justify-content: center; gap: 5px; padding: 5px 3px 9px; font-size: 11px }
+    .workflow-number { width: 25px; height: 25px; flex: none }
+    .layout { gap: 12px }
+    .bill-card { padding: 16px }
+    .item-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; grid-template-areas: "icon details price" "icon assignees assignees"; min-height: 92px; gap: 8px 10px; padding: 11px 0 }
+    .dish-icon { grid-area: icon }
+    .dish-details { grid-area: details; min-width: 0 }
+    .assignees { grid-area: assignees; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0 }
+    .item-price { grid-area: price; min-width: 64px; font-size: 15px }
+    .person-chip { width: 40px; height: 40px; font-size: 12px }
+    .split-quantity-button { min-height: 44px }
+    .scan-dialog { padding: 24px 17px }
+    .scan-actions { flex-direction: column }
+    .scan-primary, .scan-secondary { width: 100%; min-height: 48px }
+    .scan-table-head, .scan-result-row { grid-template-columns: 28px minmax(70px, 1fr) 48px 84px; gap: 5px; padding-left: 7px; padding-right: 7px }
+    .scan-table-head { font-size: 9px; letter-spacing: .3px }
+    .scan-result-row>input:not([type=checkbox]), .scan-item-name, .scan-price input, .scan-readonly-price { padding: 6px; font-size: 12px }
+    .scan-name-cell small { font-size: 10px }
+    .scan-price { gap: 3px; font-size: 11px }
+    .scan-add { width: calc(100% - 14px) }
+    .sample-banner { align-items: flex-start; font-size: 12px }
+    .sample-banner button { min-height: 44px }
+    .tax-label { flex-wrap: wrap; gap: 3px 8px }
+    footer { flex-wrap: wrap; gap: 10px; font-size: 10px }
+}
