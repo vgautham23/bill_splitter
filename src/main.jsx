@@ -2,7 +2,16 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { calculateShares } from "./calculate.js";
 import { readReceipt, warmReceiptReader } from "./ocr.js";
-import { ownerId, recordSuccessfulScan, scanStatsConfigured, supabase } from "./scanStats.js";
+import {
+  ensureBillHistoryUser,
+  getSavedBills,
+  ownerId,
+  recordSuccessfulScan,
+  saveBillRecord,
+  scanStatsConfigured,
+  supabase,
+  supabaseConfigured,
+} from "./scanStats.js";
 import "./style.css";
 
 const palette = [
@@ -19,6 +28,20 @@ const money = (n) =>
   new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(
     n || 0
   );
+function localDateValue(date = new Date()) {
+  const offset = date.getTimezoneOffset();
+  return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 10);
+}
+function formatBillDate(value) {
+  return new Date(`${value}T12:00:00`).toLocaleDateString("en-CA", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+function getItemShare(item, personIds, personId, mode) {
+  return calculateShares([item], personIds, mode, 0)[personId]?.base || 0;
+}
 function QuantitySplitPanel({ item, people, onChange }) {
   const units = item.unitAssignments || [],
     assigned = units.filter(
@@ -96,6 +119,15 @@ function App() {
     [adminView, setAdminView] = useState("login"),
     [adminUser, setAdminUser] = useState(null),
     [adminEvents, setAdminEvents] = useState([]),
+    [savedBills, setSavedBills] = useState([]),
+    [mySavedBills, setMySavedBills] = useState([]),
+    [myHistoryUser, setMyHistoryUser] = useState(null),
+    [historyOpen, setHistoryOpen] = useState(false),
+    [historyBusy, setHistoryBusy] = useState(false),
+    [historyError, setHistoryError] = useState(""),
+    [billDate, setBillDate] = useState(() => localDateValue()),
+    [billSaveStatus, setBillSaveStatus] = useState(""),
+    [savingBill, setSavingBill] = useState(false),
     [adminError, setAdminError] = useState(""),
     [adminBusy, setAdminBusy] = useState(false);
   const cameraInput = useRef(null),
@@ -108,6 +140,16 @@ function App() {
   );
   useEffect(() => {
     if (!supabase) return undefined;
+    let active = true;
+    supabase.auth.getSession().then(({ data, error }) => {
+      const user = data?.session?.user;
+      if (!active || error) return;
+      if (user?.id === ownerId) {
+        setAdminUser(user);
+        loadAdminEvents(user).catch(() => {});
+        loadSavedBills(user).catch(() => {});
+      }
+    });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY") {
         setAdminOpen(true);
@@ -119,9 +161,18 @@ function App() {
           setAdminView("login");
           setAdminError("This password reset link is not for the configured owner account.");
         }
+      } else if (event === "SIGNED_OUT") {
+        setAdminUser(null);
+        setAdminEvents([]);
+        setSavedBills([]);
+      } else if (session?.user?.id === ownerId) {
+        setAdminUser(session.user);
       }
     });
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
   const subtotal = items.reduce((a, i) => a + Number(i.price || 0), 0);
   const taxRate = taxEnabled ? 13 : 0;
@@ -372,6 +423,88 @@ function App() {
     if (error) throw error;
     setAdminEvents(data || []);
   }
+  async function loadSavedBills(user) {
+    if (!supabase || user?.id !== ownerId) return;
+    const data = await getSavedBills(user.id);
+    setSavedBills(data);
+  }
+  async function saveCurrentBillRecord(user) {
+    if (!items.length || !user) return;
+    setSavingBill(true);
+    setBillSaveStatus("");
+    const currentSubtotalCents = items.reduce(
+      (sum, item) => sum + Math.round(Number(item.price || 0) * 100),
+      0
+    );
+    const currentTaxCents = taxEnabled
+      ? Math.round((currentSubtotalCents * 13) / 100)
+      : 0;
+    try {
+      const saved = await saveBillRecord({
+        userId: user.id,
+        billDate,
+        items,
+        subtotalCents: currentSubtotalCents,
+        taxCents: currentTaxCents,
+        totalCents: currentSubtotalCents + currentTaxCents,
+        taxEnabled,
+      });
+      if (user.id === ownerId) {
+        setSavedBills((current) =>
+          [saved, ...current.filter((bill) => bill.id !== saved.id)].slice(0, 100)
+        );
+      } else {
+        setMySavedBills((current) =>
+          [saved, ...current.filter((bill) => bill.id !== saved.id)].slice(0, 100)
+        );
+      }
+      setBillSaveStatus("Bill saved to your private browser history.");
+    } catch (error) {
+      const code = error?.code ? ` (${error.code})` : "";
+      const detail = error?.message ? ` ${error.message}` : "";
+      const message = `Could not save the bill${code}.${detail}`.trim();
+      setBillSaveStatus(message);
+      setAdminError(message);
+    } finally {
+      setSavingBill(false);
+    }
+  }
+  async function saveCurrentBill() {
+    if (!items.length) return;
+    if (!billDate) {
+      setBillSaveStatus("Choose the date for this bill before saving.");
+      return;
+    }
+    if (!supabaseConfigured) {
+      setBillSaveStatus("Connect Supabase and run the updated setup.sql to enable bill history.");
+      return;
+    }
+    try {
+      const user = await ensureBillHistoryUser();
+      setMyHistoryUser(user);
+      await saveCurrentBillRecord(user);
+    } catch {
+      setBillSaveStatus("Could not start bill history. Enable Anonymous Sign-ins in Supabase, then try again.");
+    }
+  }
+  async function openMyBillHistory() {
+    if (!supabaseConfigured) {
+      setBillSaveStatus("Connect Supabase to enable private bill history.");
+      return;
+    }
+    setHistoryOpen(true);
+    setHistoryBusy(true);
+    setHistoryError("");
+    try {
+      const user = await ensureBillHistoryUser();
+      setMyHistoryUser(user);
+      setMySavedBills(await getSavedBills(user.id));
+    } catch {
+      setHistoryError("Could not open your history. Enable Anonymous Sign-ins in Supabase and check the saved_bills setup.");
+    } finally {
+      setHistoryBusy(false);
+    }
+  }
   async function signInAdmin(event) {
     event.preventDefault();
     if (!supabase || !ownerId) return;
@@ -384,17 +517,16 @@ function App() {
     setAdminBusy(false);
     if (error || data.user?.id !== ownerId) {
       if (data.user?.id !== ownerId) await supabase.auth.signOut();
-      setAdminError(error ? "Sign-in failed. Check your email and password." : "This account is not allowed to view scan stats.");
+      setAdminError(error ? "Sign-in failed. Check your email and password." : "Only the configured owner account can access this dashboard.");
       return;
     }
     setAdminUser(data.user);
     setAdminView("dashboard");
     setAdminPassword("");
-    try {
-      await loadAdminEvents(data.user);
-    } catch {
-      setAdminError("Could not load scan stats. Check the Supabase setup.");
-    }
+    await Promise.all([
+      loadAdminEvents(data.user).catch(() => setAdminError("Could not load scan stats. Check the Supabase setup.")),
+      loadSavedBills(data.user).catch(() => setAdminError("Could not load bill history. Run the saved_bills setup in Supabase.")),
+    ]);
   }
   async function requestAdminPasswordReset(event) {
     event.preventDefault();
@@ -443,15 +575,16 @@ function App() {
     setAdminUser(data.user);
     setAdminView("dashboard");
     try {
-      await loadAdminEvents(data.user);
+      await Promise.all([loadAdminEvents(data.user), loadSavedBills(data.user)]);
     } catch {
-      setAdminError("Password changed, but scan stats could not be loaded.");
+      setAdminError("Password changed, but the owner dashboard could not be loaded.");
     }
   }
   async function signOutAdmin() {
     if (supabase) await supabase.auth.signOut();
     setAdminUser(null);
     setAdminEvents([]);
+    setSavedBills([]);
     setAdminView("login");
     setAdminError("");
   }
@@ -473,7 +606,7 @@ function App() {
         </a>
         <div className="top-right">
           <span className="saved">
-            <span /> This bill stays in this tab
+            <span /> {supabaseConfigured ? "Bills save privately by date" : "This bill stays in this tab"}
           </span>
         </div>
       </header>
@@ -812,25 +945,94 @@ function App() {
                 <span>Total bill</span>
                 <b>{money(total)}</b>
               </div>
+              <div className="bill-save-panel">
+                <label htmlFor="bill-date">Bill date</label>
+                <div className="bill-save-controls">
+                  <input
+                    id="bill-date"
+                    type="date"
+                    value={billDate}
+                    onChange={(event) => setBillDate(event.target.value)}
+                    aria-label="Date for this bill"
+                  />
+                  <button
+                    className="bill-save-button"
+                    type="button"
+                    disabled={!items.length || savingBill}
+                    onClick={saveCurrentBill}
+                  >
+                    {savingBill ? "Saving…" : "Save bill"}
+                  </button>
+                  <button
+                    className="bill-history-button"
+                    type="button"
+                    onClick={openMyBillHistory}
+                  >
+                    My saved bills
+                  </button>
+                </div>
+                <small>Saved privately to this browser. Receipt photos and participant names aren’t saved.</small>
+                {billSaveStatus && <p className="bill-save-status" role="status">{billSaveStatus}</p>}
+              </div>
               <div className="each-title">
                 <span>EVERYONE’S SHARE</span>
                 <span>AMOUNT DUE</span>
               </div>
               <div className="shares">
                 {people.map((p) => (
-                  <div className="share-row" key={p.id}>
-                    <div className="share-person">
-                      <span
-                        className="mini-avatar"
-                        style={{ background: p.color }}
-                      >
-                        {p.name[0]}
+                  <details className="share-details" key={p.id}>
+                    <summary className="share-row">
+                      <span className="share-person">
+                        <span
+                          className="mini-avatar"
+                          style={{ background: p.color }}
+                        >
+                          {p.name[0]}
+                        </span>
+                        <span>{p.name}</span>
+                        {p.name === "You" && <small>YOU</small>}
+                        <span className="share-view-hint">View items</span>
                       </span>
-                      <span>{p.name}</span>
-                      {p.name === "You" && <small>YOU</small>}
+                      <span className="share-amount">
+                        <b>{money(totals[p.id]?.total)}</b>
+                        <span className="share-chevron" aria-hidden="true">⌄</span>
+                      </span>
+                    </summary>
+                    <div className="share-breakdown">
+                      {items.map((item) => {
+                        const itemShare = getItemShare(
+                          item,
+                          people.map((person) => person.id),
+                          p.id,
+                          mode
+                        );
+                        if (!itemShare) return null;
+                        return (
+                          <div className="share-item-line" key={item.id}>
+                            <span>{item.quantity > 1 ? `${item.quantity}× ` : ""}{item.name}</span>
+                            <span className="share-item-value">
+                              {Number(item.price) > 0 && (
+                                <small title="Percentage of this item's full price">
+                                  {`${Number(((itemShare / Number(item.price)) * 100).toFixed(1))}%`}
+                                </small>
+                              )}
+                              <b>{money(itemShare)}</b>
+                            </span>
+                          </div>
+                        );
+                      })}
+                      {taxEnabled && (
+                        <div className="share-item-line share-tax-line">
+                          <span>HST (13%)</span>
+                          <b>{money(totals[p.id]?.tax)}</b>
+                        </div>
+                      )}
+                      <div className="share-item-line share-subtotal-line">
+                        <span>Total due</span>
+                        <b>{money(totals[p.id]?.total)}</b>
+                      </div>
                     </div>
-                    <b>{money(totals[p.id]?.total)}</b>
-                  </div>
+                  </details>
                 ))}
               </div>
             </div>
@@ -851,9 +1053,9 @@ function App() {
           <section className="admin-card" role="dialog" aria-modal="true" aria-labelledby="admin-title">
             <button className="admin-close" type="button" onClick={() => setAdminOpen(false)} aria-label="Close">×</button>
             <span className="admin-eyebrow">PRIVATE DASHBOARD</span>
-            <h2 id="admin-title">Scan activity</h2>
+            <h2 id="admin-title">Owner dashboard</h2>
             {!scanStatsConfigured ? (
-              <div className="admin-message">Connect Supabase and add the owner account settings to enable private scan stats. See <b>SCAN_STATS_SETUP.md</b> in the project folder.</div>
+              <div className="admin-message">Connect Supabase and add the owner account settings to enable private scan stats and bill history. See <b>SCAN_STATS_SETUP.md</b> in the project folder.</div>
             ) : adminView === "new-password" ? (
               <form className="admin-form" onSubmit={updateAdminPassword}>
                 <p>Choose a new password for your Owner stats account.</p>
@@ -881,12 +1083,48 @@ function App() {
                 <div className="scan-months">
                   {Object.entries(scansByMonth).length ? Object.entries(scansByMonth).map(([month, count]) => <div key={month}><span>{month}</span><b>{count}</b></div>) : <p>No successful scans recorded yet.</p>}
                 </div>
+                <section className="saved-bill-history" aria-labelledby="saved-history-title">
+                  <div className="history-heading">
+                    <div>
+                      <h3 id="saved-history-title">Saved bills</h3>
+                      <p>Private history · latest 100</p>
+                    </div>
+                    <span>{savedBills.length}</span>
+                  </div>
+                  {savedBills.length ? (
+                    <div className="history-list">
+                      {savedBills.map((bill) => (
+                        <details className="history-record" key={bill.id}>
+                          <summary>
+                            <span className="history-date">{formatBillDate(bill.bill_date)}</span>
+                            <span className="history-item-count">{bill.items.length} items</span>
+                            <b>{money(bill.total_cents / 100)}</b>
+                          </summary>
+                          <ul>
+                            {bill.items.map((item, index) => (
+                              <li key={`${bill.id}-${index}`}>
+                                <span>{item.quantity > 1 ? `${item.quantity}× ` : ""}{item.name}</span>
+                                <b>{money(item.price_cents / 100)}</b>
+                              </li>
+                            ))}
+                          </ul>
+                          <div className="history-totals">
+                            <span>Subtotal <b>{money(bill.subtotal_cents / 100)}</b></span>
+                            <span>HST <b>{money(bill.tax_cents / 100)}</b></span>
+                          </div>
+                        </details>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="history-empty">No saved bills yet. Review a bill, choose its date, and save it from the breakdown.</p>
+                  )}
+                </section>
                 {adminError && <p className="admin-error">{adminError}</p>}
                 <button className="admin-secondary" type="button" onClick={signOutAdmin}>Sign out</button>
               </>
             ) : (
               <form className="admin-form" onSubmit={signInAdmin}>
-                <p>Sign in with the owner account to view totals. Only your account can read these records.</p>
+                <p>Sign in with the owner account to view scan totals and manage your private bill history.</p>
                 <label>Email<input type="email" autoComplete="username" required value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} /></label>
                 <label>Password<input type="password" autoComplete="current-password" required value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} /></label>
                 {adminError && <p className="admin-error">{adminError}</p>}
@@ -1078,6 +1316,47 @@ function App() {
             <p className="scan-privacy">
               Your photo is processed on this device. No photo is uploaded. Review items and prices before adding.
             </p>
+          </section>
+        </div>
+      )}
+      {historyOpen && (
+        <div className="admin-overlay" onClick={(event) => { if (event.target === event.currentTarget) setHistoryOpen(false); }}>
+          <section className="admin-card" role="dialog" aria-modal="true" aria-labelledby="my-history-title">
+            <button className="admin-close" type="button" onClick={() => setHistoryOpen(false)} aria-label="Close saved bills">×</button>
+            <span className="admin-eyebrow">YOUR BILL HISTORY</span>
+            <h2 id="my-history-title">My saved bills</h2>
+            <p className="history-private-note">Only this browser session can access these bills. Clearing browser data or switching devices may lose access.</p>
+            {historyBusy ? (
+              <p className="history-empty">Loading your saved bills…</p>
+            ) : historyError ? (
+              <p className="admin-error">{historyError}</p>
+            ) : mySavedBills.length ? (
+              <div className="history-list">
+                {mySavedBills.map((bill) => (
+                  <details className="history-record" key={bill.id}>
+                    <summary>
+                      <span className="history-date">{formatBillDate(bill.bill_date)}</span>
+                      <span className="history-item-count">{bill.items.length} items</span>
+                      <b>{money(bill.total_cents / 100)}</b>
+                    </summary>
+                    <ul>
+                      {bill.items.map((item, index) => (
+                        <li key={`${bill.id}-${index}`}>
+                          <span>{item.quantity > 1 ? `${item.quantity}× ` : ""}{item.name}</span>
+                          <b>{money(item.price_cents / 100)}</b>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="history-totals">
+                      <span>Subtotal <b>{money(bill.subtotal_cents / 100)}</b></span>
+                      <span>HST <b>{money(bill.tax_cents / 100)}</b></span>
+                    </div>
+                  </details>
+                ))}
+              </div>
+            ) : (
+              <p className="history-empty">No saved bills yet. Review a bill, choose its date, and save it from the breakdown.</p>
+            )}
           </section>
         </div>
       )}

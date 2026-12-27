@@ -660,6 +660,61 @@ h1 {
     font-size: 15px
 }
 
+.bill-save-panel {
+    display: grid;
+    gap: 8px;
+    margin: 14px 0 20px;
+    padding: 14px;
+    border: 1px solid #f1ddd5;
+    border-radius: 13px;
+    background: #fff8f5;
+}
+
+.bill-save-panel>label {
+    color: #595c56;
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.bill-save-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.bill-save-controls input {
+    min-width: 0;
+    min-height: 44px;
+    grid-column: 1 / -1;
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid #e9ded8;
+    border-radius: 9px;
+    padding: 0 10px;
+    background: #fff;
+    color: #353832;
+    font: 13px 'DM Sans';
+}
+
+.bill-save-button {
+    min-height: 44px;
+    border: 0;
+    border-radius: 9px;
+    padding: 0 14px;
+    background: var(--accent-strong);
+    color: #fff;
+    font: 650 12px 'DM Sans';
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.bill-save-button:hover { background: #aa3e28; }
+.bill-save-button:disabled { opacity: .5; cursor: not-allowed; }
+.bill-history-button { min-height: 44px; border: 1px solid #edc9bd; border-radius: 9px; padding: 0 12px; background: #fff; color: #a9432d; font: 600 12px 'DM Sans'; cursor: pointer; }
+.bill-history-button:hover { background: #fff0e9; }
+.bill-save-panel small { color: #777a73; font-size: 10px; line-height: 1.45; }
+.bill-save-status { margin: 0; color: #93432f; font-size: 11px; line-height: 1.45; }
+
 .each-title {
     display: flex;
     justify-content: space-between;
@@ -678,6 +733,43 @@ h1 {
     border-bottom: 1px solid #f2f3f0;
     font-size: 10px
 }
+
+.share-details { border-bottom: 1px solid #f2f3f0; }
+.share-details > .share-row {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 42px;
+    height: auto;
+    padding: 6px 0;
+    border: 0;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    list-style: none;
+}
+.share-details > .share-row::-webkit-details-marker { display: none; }
+.share-details > .share-row::marker { content: ""; }
+.share-amount { display: inline-flex; align-items: center; gap: 8px; }
+.share-chevron { color: #a9432d; font-size: 14px; transition: transform .18s ease; }
+.share-details[open] .share-chevron { transform: rotate(180deg); }
+.share-view-hint { color: #969a93; font-size: 8px; font-weight: 500; }
+.share-breakdown { padding: 2px 0 10px 31px; }
+.share-item-line {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 0;
+    color: #646960;
+    font-size: 10px;
+    line-height: 1.35;
+}
+.share-item-line > span { min-width: 0; overflow-wrap: anywhere; }
+.share-item-value { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 8px; flex: 0 0 auto; }
+.share-item-value small { color: #9a5a46; font-size: 9px; font-weight: 600; }
+.share-item-value b { color: #30352f; }
+.share-tax-line > b, .share-subtotal-line > b { flex: 0 0 auto; color: #30352f; }
+.share-tax-line { border-top: 1px solid #f0f1ee; margin-top: 4px; padding-top: 7px; }
+.share-subtotal-line { color: #30352f; font-weight: 700; }
 
 .share-person {
     display: flex;
@@ -755,7 +847,7 @@ footer i {
 
 .admin-link:hover { color: #c9472c; }
 .admin-overlay { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 20px; background: rgba(34, 31, 29, .42); }
-.admin-card { position: relative; width: min(100%, 440px); padding: 34px; border: 1px solid #eee9e4; border-radius: 24px; background: #fff; box-shadow: 0 24px 80px rgba(40, 30, 24, .2); }
+.admin-card { position: relative; width: min(100%, 560px); max-height: min(88vh, 900px); overflow: auto; padding: 34px; border: 1px solid #eee9e4; border-radius: 24px; background: #fff; box-shadow: 0 24px 80px rgba(40, 30, 24, .2); }
 .admin-close { position: absolute; top: 14px; right: 18px; border: 0; background: transparent; color: #8b8c86; font-size: 27px; cursor: pointer; }
 .admin-eyebrow { color: #c9472c; font-size: 9px; font-weight: 700; letter-spacing: 1.5px; }
 .admin-card h2 { margin: 8px 0 24px; color: #292b27; font-size: 25px; }
@@ -776,6 +868,30 @@ footer i {
 .scan-months div { display: flex; justify-content: space-between; padding: 12px 2px; border-bottom: 1px solid #efefeb; color: #5b5f57; font-size: 13px; }
 .scan-months p { color: #858981; font-size: 13px; }
 .admin-message { padding: 15px; border-radius: 12px; background: #faf7f4; }
+.saved-bill-history { margin: 22px 0; }
+.history-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.history-heading h3 { margin: 0; color: #30332e; font-size: 17px; }
+.history-heading p { margin: 4px 0 0; color: #777b73; font-size: 11px; }
+.history-heading>span { display: grid; place-items: center; min-width: 28px; height: 28px; border-radius: 50%; background: #fff0e9; color: #b94229; font-size: 12px; font-weight: 700; }
+.history-list { display: grid; gap: 8px; }
+.history-record { overflow: hidden; border: 1px solid #eee9e4; border-radius: 12px; background: #fff; }
+.history-record summary { position: relative; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; min-height: 52px; padding: 0 14px; color: #343731; cursor: pointer; list-style: none; }
+.history-record summary::-webkit-details-marker { display: none; }
+.history-record summary::after { position: absolute; left: 12px; content: "⌄"; color: #b94229; }
+.history-record[open] summary::after { content: "⌃"; }
+.history-date { padding-left: 14px; font-size: 13px; font-weight: 650; }
+.history-item-count { color: #777b73; font-size: 11px; }
+.history-record summary>b { color: #a9432d; font-size: 13px; }
+.history-record ul { display: grid; gap: 0; margin: 0; padding: 4px 14px 8px; list-style: none; }
+.history-record li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid #f2efec; color: #5e615b; font-size: 12px; }
+.history-record li b { color: #343731; white-space: nowrap; }
+.history-totals { display: grid; gap: 6px; padding: 10px 14px; background: #faf8f6; color: #656961; font-size: 11px; }
+.history-totals span { display: flex; justify-content: space-between; }
+.history-totals b { color: #343731; }
+.history-delete { margin: 10px 14px 14px; border: 1px solid #f0d0c6; border-radius: 8px; padding: 8px 11px; background: #fff8f5; color: #a9432d; font: 600 11px 'DM Sans'; cursor: pointer; }
+.history-delete:disabled { opacity: .55; cursor: wait; }
+.history-empty { margin: 0; padding: 14px; border-radius: 12px; background: #faf7f4; color: #777b73; font-size: 12px; line-height: 1.5; }
+.history-private-note { margin: -12px 0 16px; color: #777b73; font-size: 12px; line-height: 1.55; }
 
 @media(max-width:780px) {
     .topbar {
@@ -1518,6 +1634,11 @@ footer i { color: var(--accent) }
     .workflow-number { width: 25px; height: 25px; flex: none }
     .layout { gap: 12px }
     .bill-card { padding: 16px }
+    .bill-save-controls { grid-template-columns: 1fr; }
+    .bill-save-button, .bill-history-button { width: 100%; }
+    .admin-card { padding: 25px 18px; border-radius: 18px; }
+    .history-record summary { gap: 8px; padding: 0 10px; }
+    .history-date { font-size: 12px; }
     .item-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; grid-template-areas: "icon details price" "icon assignees assignees"; min-height: 92px; gap: 8px 10px; padding: 11px 0 }
     .dish-icon { grid-area: icon }
     .dish-details { grid-area: details; min-width: 0 }
@@ -1538,4 +1659,18 @@ footer i { color: var(--accent) }
     .sample-banner button { min-height: 44px }
     .tax-label { flex-wrap: wrap; gap: 3px 8px }
     footer { flex-wrap: wrap; gap: 10px; font-size: 10px }
+}
+
+/* Strong contrast makes selected participant badges easy to spot. */
+.person-chip.selected,
+.quantity-choice.selected {
+    background: #9f3d28;
+    border-color: #842f20;
+    color: #fff;
+    font-weight: 700;
+}
+.person-chip:focus-visible,
+.quantity-choice:focus-visible {
+    outline: 3px solid #e6a18c;
+    outline-offset: 2px;
 }
